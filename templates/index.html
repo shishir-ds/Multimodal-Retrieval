@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLIP-2 Multimodal Image Search</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .search-container {
+            padding: 40px;
+        }
+
+        .search-tabs {
+            display: flex;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .tab {
+            padding: 15px 30px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            font-size: 16px;
+            color: #666;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+        }
+
+        .tab.active {
+            color: #4ecdc4;
+            border-bottom-color: #4ecdc4;
+            font-weight: 600;
+        }
+
+        .tab:hover {
+            color: #4ecdc4;
+        }
+
+        .search-form {
+            display: none;
+            background: #f8f9fa;
+            padding: 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+        }
+
+        .search-form.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s ease;
+        }
+
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+            outline: none;
+            border-color: #4ecdc4;
+        }
+
+        .form-group textarea {
+            height: 80px;
+            resize: vertical;
+        }
+
+        .file-upload {
+            position: relative;
+            display: inline-block;
+            cursor: pointer;
+            width: 100%;
+        }
+
+        .file-upload input[type=file] {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        .file-upload-label {
+            display: block;
+            padding: 20px;
+            border: 2px dashed #4ecdc4;
+            border-radius: 8px;
+            text-align: center;
+            color: #4ecdc4;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .file-upload:hover .file-upload-label {
+            background: #f0fffe;
+            border-color: #38a8a0;
+        }
+
+        .multimodal-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .slider {
+            width: 100%;
+            margin: 10px 0;
+        }
+
+        .slider-value {
+            font-weight: 600;
+            color: #4ecdc4;
+            margin-left: 10px;
+        }
+
+        .search-button {
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 25px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        .search-button:hover {
+            transform: translateY(-2px);
+        }
+
+        .search-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #4ecdc4;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .results {
+            margin-top: 30px;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .results-count {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .search-info {
+            font-size: 14px;
+            color: #666;
+            background: #f8f9fa;
+            padding: 8px 15px;
+            border-radius: 20px;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .result-item {
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .result-item:hover {
+            transform: translateY(-5px);
+        }
+
+        .result-image {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+        }
+
+        .result-info {
+            padding: 15px;
+        }
+
+        .similarity-score {
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: 600;
+            display: inline-block;
+        }
+
+        .error {
+            background: #fee;
+            border: 1px solid #fcc;
+            color: #c66;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .preview-image {
+            max-width: 200px;
+            max-height: 200px;
+            border-radius: 8px;
+            margin-top: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 BLIP-2 Multimodal Search</h1>
+            <p>Search fashion images using text, images, or both combined!</p>
+        </div>
+
+        <div class="search-container">
+            <div class="search-tabs">
+                <button class="tab active" onclick="switchTab('text')">📝 Text Search</button>
+                <button class="tab" onclick="switchTab('image')">🖼️ Image Search</button>
+                <button class="tab" onclick="switchTab('multimodal')">🔥 Multimodal Search</button>
+            </div>
+
+            <!-- Text Search Form -->
+            <div id="textForm" class="search-form active">
+                <div class="form-group">
+                    <label for="textQuery">Describe what you're looking for:</label>
+                    <textarea id="textQuery" placeholder="e.g., red dress, casual shoes, winter jacket..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="textReranked"> Use advanced reranking (OpenCLIP)
+                    </label>
+                </div>
+                <button class="search-button" onclick="searchText()">Search by Text 📝</button>
+            </div>
+
+            <!-- Image Search Form -->
+            <div id="imageForm" class="search-form">
+                <div class="form-group">
+                    <label>Upload an image to find similar items:</label>
+                    <div class="file-upload">
+                        <input type="file" id="imageFile" accept="image/*" onchange="previewImage(this)">
+                        <label for="imageFile" class="file-upload-label">
+                            📸 Click to upload or drag & drop an image
+                        </label>
+                    </div>
+                    <img id="imagePreview" class="preview-image" style="display: none;">
+                </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="imageReranked"> Use advanced reranking (OpenCLIP)
+                    </label>
+                </div>
+                <button class="search-button" onclick="searchImage()">Search by Image 🖼️</button>
+            </div>
+
+            <!-- Multimodal Search Form -->
+            <div id="multimodalForm" class="search-form">
+                <div class="form-group">
+                    <label for="multimodalText">Text description (optional):</label>
+                    <textarea id="multimodalText" placeholder="e.g., elegant evening wear, summer collection..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Reference image (optional):</label>
+                    <div class="file-upload">
+                        <input type="file" id="multimodalImage" accept="image/*" onchange="previewMultimodalImage(this)">
+                        <label for="multimodalImage" class="file-upload-label">
+                            📸 Click to upload or drag & drop an image
+                        </label>
+                    </div>
+                    <img id="multimodalPreview" class="preview-image" style="display: none;">
+                </div>
+                <div class="multimodal-controls">
+                    <div class="slider-group">
+                        <label for="textWeight">Text vs Image Weight:</label>
+                        <input type="range" id="textWeight" class="slider" min="0" max="1" step="0.1" value="0.5" oninput="updateSliderValue()">
+                        <div>Image <span id="weightValue">50/50</span> Text</div>
+                    </div>
+                    <div class="form-group">
+                        <label for="fusionStrategy">Fusion Strategy:</label>
+                        <select id="fusionStrategy">
+                            <option value="late">Late Fusion (Recommended)</option>
+                            <option value="early">Early Fusion</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="search-button" onclick="searchMultimodal()">🔥 Multimodal Search</button>
+            </div>
+
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>Searching through the database...</p>
+            </div>
+
+            <div class="results" id="results"></div>
+        </div>
+    </div>
+
+    <script>
+        function switchTab(tabType) {
+            // Hide all forms
+            document.querySelectorAll('.search-form').forEach(form => {
+                form.classList.remove('active');
+            });
+            
+            // Remove active class from all tabs
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            // Show selected form and activate tab
+            document.getElementById(tabType + 'Form').classList.add('active');
+            event.target.classList.add('active');
+            
+            // Clear previous results
+            document.getElementById('results').innerHTML = '';
+        }
+
+        function previewImage(input) {
+            const preview = document.getElementById('imagePreview');
+            const file = input.files[0];
+            
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function previewMultimodalImage(input) {
+            const preview = document.getElementById('multimodalPreview');
+            const file = input.files[0];
+            
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function updateSliderValue() {
+            const weight = document.getElementById('textWeight').value;
+            const imageWeight = Math.round((1 - weight) * 100);
+            const textWeight = Math.round(weight * 100);
+            document.getElementById('weightValue').textContent = `${imageWeight}/${textWeight}`;
+        }
+
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').innerHTML = '';
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        function displayResults(data, searchType) {
+            hideLoading();
+            const resultsDiv = document.getElementById('results');
+            
+            if (data.results && data.results.length > 0) {
+                let searchInfo = '';
+                if (searchType === 'multimodal') {
+                    searchInfo = `Multimodal (${data.fusion_strategy} fusion, ${Math.round((1-data.text_weight)*100)}% image / ${Math.round(data.text_weight*100)}% text)`;
+                } else if (data.reranked) {
+                    searchInfo = `${searchType} with OpenCLIP reranking`;
+                } else {
+                    searchInfo = searchType;
+                }
+                
+                resultsDiv.innerHTML = `
+                    <div class="results-header">
+                        <div class="results-count">Found ${data.results.length} results</div>
+                        <div class="search-info">${searchInfo}</div>
+                    </div>
+                    <div class="results-grid">
+                        ${data.results.map(result => `
+                            <div class="result-item">
+                                <img src="${result.image_url}" alt="Result" class="result-image" loading="lazy">
+                                <div class="result-info">
+                                    <div class="similarity-score">
+                                        ${(result.similarity * 100).toFixed(1)}% match
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else {
+                resultsDiv.innerHTML = '<div class="error">No results found. Try adjusting your search terms or parameters.</div>';
+            }
+        }
+
+        function displayError(message) {
+            hideLoading();
+            document.getElementById('results').innerHTML = `<div class="error">Error: ${message}</div>`;
+        }
+
+        async function searchText() {
+            const query = document.getElementById('textQuery').value.trim();
+            const reranked = document.getElementById('textReranked').checked;
+            
+            if (!query) {
+                alert('Please enter a text description');
+                return;
+            }
+            
+            showLoading();
+            
+            const formData = new FormData();
+            formData.append('query_text', query);
+            
+            const endpoint = reranked ? '/text-to-image-reranked' : '/text-to-image';
+            
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayResults(data, 'Text search');
+                } else {
+                    displayError(data.detail || 'Search failed');
+                }
+            } catch (error) {
+                displayError('Network error: ' + error.message);
+            }
+        }
+
+        async function searchImage() {
+            const fileInput = document.getElementById('imageFile');
+            const reranked = document.getElementById('imageReranked').checked;
+            
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('Please select an image file');
+                return;
+            }
+            
+            showLoading();
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            
+            const endpoint = reranked ? '/image-to-image-reranked' : '/image-to-image';
+            
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayResults(data, 'Image search');
+                } else {
+                    displayError(data.detail || 'Search failed');
+                }
+            } catch (error) {
+                displayError('Network error: ' + error.message);
+            }
+        }
+
+        async function searchMultimodal() {
+            const textQuery = document.getElementById('multimodalText').value.trim();
+            const fileInput = document.getElementById('multimodalImage');
+            const textWeight = parseFloat(document.getElementById('textWeight').value);
+            const fusionStrategy = document.getElementById('fusionStrategy').value;
+            
+            if (!textQuery && (!fileInput.files || fileInput.files.length === 0)) {
+                alert('Please provide either a text description or an image (or both)');
+                return;
+            }
+            
+            showLoading();
+            
+            const formData = new FormData();
+            
+            if (textQuery) {
+                formData.append('query_text', textQuery);
+            }
+            
+            if (fileInput.files && fileInput.files.length > 0) {
+                formData.append('file', fileInput.files[0]);
+            }
+            
+            formData.append('text_weight', textWeight.toString());
+            formData.append('fusion_strategy', fusionStrategy);
+            
+            try {
+                const response = await fetch('/multimodal-search', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayResults(data, 'multimodal');
+                } else {
+                    displayError(data.detail || 'Search failed');
+                }
+            } catch (error) {
+                displayError('Network error: ' + error.message);
+            }
+        }
+
+        // Initialize slider value display
+        updateSliderValue();
+        
+        // Add drag and drop functionality
+        function setupDragAndDrop(inputId, labelClass) {
+            const input = document.getElementById(inputId);
+            const label = input.parentElement.querySelector('.' + labelClass);
+            
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                label.addEventListener(eventName, preventDefaults, false);
+            });
+            
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            
+            ['dragenter', 'dragover'].forEach(eventName => {
+                label.addEventListener(eventName, highlight, false);
+            });
+            
+            ['dragleave', 'drop'].forEach(eventName => {
+                label.addEventListener(eventName, unhighlight, false);
+            });
+            
+            function highlight(e) {
+                label.style.borderColor = '#38a8a0';
+                label.style.backgroundColor = '#f0fffe';
+            }
+            
+            function unhighlight(e) {
+                label.style.borderColor = '#4ecdc4';
+                label.style.backgroundColor = 'transparent';
+            }
+            
+            label.addEventListener('drop', handleDrop, false);
+            
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                
+                input.files = files;
+                
+                if (inputId === 'imageFile') {
+                    previewImage(input);
+                } else if (inputId === 'multimodalImage') {
+                    previewMultimodalImage(input);
+                }
+            }
+        }
+        
+        // Setup drag and drop for both file inputs
+        setupDragAndDrop('imageFile', 'file-upload-label');
+        setupDragAndDrop('multimodalImage', 'file-upload-label');
+        
+        // Add keyboard shortcuts
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                switch(e.key) {
+                    case '1':
+                        e.preventDefault();
+                        switchTab('text');
+                        break;
+                    case '2':
+                        e.preventDefault();
+                        switchTab('image');
+                        break;
+                    case '3':
+                        e.preventDefault();
+                        switchTab('multimodal');
+                        break;
+                    case 'Enter':
+                        e.preventDefault();
+                        const activeTab = document.querySelector('.tab.active').textContent;
+                        if (activeTab.includes('Text')) {
+                            searchText();
+                        } else if (activeTab.includes('Image')) {
+                            searchImage();
+                        } else if (activeTab.includes('Multimodal')) {
+                            searchMultimodal();
+                        }
+                        break;
+                }
+            }
+        });
+        
+        // Add help tooltips
+        function addTooltip(elementId, text) {
+            const element = document.getElementById(elementId);
+            element.title = text;
+        }
+        
+        addTooltip('textWeight', 'Adjust how much to weight text vs image similarity. 0.0 = image only, 1.0 = text only');
+        addTooltip('fusionStrategy', 'Late fusion: combine results from separate searches. Early fusion: combine embeddings before search');
+        
+        // Performance monitoring
+        let searchStartTime;
+        
+        function startPerformanceTimer() {
+            searchStartTime = performance.now();
+        }
+        
+        function logPerformance(searchType) {
+            if (searchStartTime) {
+                const duration = (performance.now() - searchStartTime) / 1000;
+                console.log(`${searchType} search completed in ${duration.toFixed(2)} seconds`);
+            }
+        }
+        
+        // Override search functions to include performance monitoring
+        const originalSearchText = searchText;
+        const originalSearchImage = searchImage;
+        const originalSearchMultimodal = searchMultimodal;
+        
+        searchText = function() {
+            startPerformanceTimer();
+            return originalSearchText().then(() => logPerformance('Text'));
+        };
+        
+        searchImage = function() {
+            startPerformanceTimer();
+            return originalSearchImage().then(() => logPerformance('Image'));
+        };
+        
+        searchMultimodal = function() {
+            startPerformanceTimer();
+            return originalSearchMultimodal().then(() => logPerformance('Multimodal'));
+        };
+    </script>
+</body>
+</html>
